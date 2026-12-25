@@ -1,0 +1,57 @@
+///|
+test "count_han" {
+  assert_eq(@novel-ledger-checker.count_han("第1章《开始》abc"), 4)
+}
+
+///|
+test "parse_cn_number" {
+  assert_eq(@novel-ledger-checker.parse_cn_number("一百二十三"), 123)
+  assert_eq(@novel-ledger-checker.parse_cn_number("十"), 10)
+  assert_eq(@novel-ledger-checker.parse_cn_number("九十九"), 99)
+}
+
+///|
+test "parse_heading" {
+  match @novel-ledger-checker.parse_heading("第12章《封账房》") {
+    Some((no, title)) => {
+      assert_eq(no, 12)
+      assert_eq(title, "封账房")
+    }
+    None => assert_true(false)
+  }
+  match @novel-ledger-checker.parse_heading("第十二章 公议台的茶") {
+    Some((no, title)) => {
+      assert_eq(no, 12)
+      assert_eq(title, "公议台的茶")
+    }
+    None => assert_true(false)
+  }
+  assert_true(
+    @novel-ledger-checker.parse_heading("普通正文一行").is_none(),
+  )
+}
+
+///|
+test "extract_money" {
+  let got = @novel-ledger-checker.extract_money(
+    "他欠三十两，又还了10元和一百块，两个人没说话。",
+  )
+  assert_eq(got.length(), 3)
+  assert_eq(got[0], "三十两")
+  assert_eq(got[1], "10元")
+  assert_eq(got[2], "一百块")
+}
+
+///|
+test "analyze_report" {
+  let text = "第1章《甲》\n他欠了十两银子，嘴角勾起。\n这是一段足够长的重复文字用来测试检测。\n\n第3章《甲》\n这是一段足够长的重复文字用来测试检测。\n"
+  let report = @novel-ledger-checker.analyze(
+    text,
+    @novel-ledger-checker.default_banned(),
+  )
+  assert_true(report.contains("缺章：第2章"))
+  assert_true(report.contains("标题重名"))
+  assert_true(report.contains("出现2次"))
+  assert_true(report.contains("嘴角勾起"))
+  assert_true(report.contains("十两：1次"))
+}

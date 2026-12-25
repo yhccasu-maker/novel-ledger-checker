@@ -1,0 +1,7 @@
+import {
+  "username/novel-ledger-checker" @lib,
+  "moonbitlang/x/fs",
+  "moonbitlang/core/env",
+}
+
+pkgtype(kind: "executable")
