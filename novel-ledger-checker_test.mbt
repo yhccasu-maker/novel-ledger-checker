@@ -137,3 +137,12 @@ test "parse_banned_list" {
   assert_eq(merged.length(), 3)
   assert_eq(merged[2], "丙")
 }
+
+///|
+test "usage_and_version" {
+  assert_true(@novel-ledger-checker.VERSION.contains("."))
+  let u = @novel-ledger-checker.usage_text()
+  assert_true(u.contains("--banned-file"))
+  assert_true(u.contains("--min"))
+  assert_true(u.contains(@novel-ledger-checker.VERSION))
+}

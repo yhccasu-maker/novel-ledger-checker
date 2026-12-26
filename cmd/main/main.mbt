@@ -15,6 +15,16 @@ fn split_csv(s : String) -> Array[String] {
 ///|
 fn main {
   let args = @env.args()
+  for a in args {
+    if a == "--help" || a == "-h" {
+      println(@lib.usage_text())
+      return
+    }
+    if a == "--version" || a == "-V" {
+      println("novel-ledger-checker " + @lib.VERSION)
+      return
+    }
+  }
   let mut path = ""
   let mut banned : Array[String] = []
   let mut names : Array[String] = []
@@ -55,10 +65,7 @@ fn main {
     }
   }
   if path == "" {
-    println(
-      "用法: novel-ledger-checker <小说txt路径> [禁词1,禁词2,...] [--names 人物1,人物2,...] [--md|--json] [--min 汉字下限] [--banned-file 词表文件]",
-    )
-    println("不给禁词时使用内置套话词表。")
+    println(@lib.usage_text())
     return
   }
   if banned.length() == 0 {

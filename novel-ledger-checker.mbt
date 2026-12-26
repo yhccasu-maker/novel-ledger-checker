@@ -919,3 +919,24 @@ pub fn merge_banned(a : Array[String], b : Array[String]) -> Array[String] {
   }
   out
 }
+
+///|
+pub const VERSION : String = "0.2.0"
+
+///|
+/// CLI 帮助文本（与 README 用法保持一致）。
+pub fn usage_text() -> String {
+  "novel-ledger-checker " +
+  VERSION +
+  "：中文长篇小说账本与文本机检工具\n" +
+  "用法: novel-ledger-checker <小说txt路径> [禁词1,禁词2,...] [选项]\n" +
+  "选项:\n" +
+  "  --names 人物1,人物2   人物出场统计（总次数与出场章节）\n" +
+  "  --md                  Markdown 报告\n" +
+  "  --json                JSON 报告（供脚本/CI）\n" +
+  "  --min 汉字下限        标出低于下限的章节，如 --min 8000\n" +
+  "  --banned-file 文件    加载禁词表（一行一词，# 为注释），与内置表合并\n" +
+  "  --help                显示本帮助\n" +
+  "  --version             显示版本\n" +
+  "不给禁词时使用内置套话词表。"
+}
