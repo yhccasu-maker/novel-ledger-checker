@@ -2,7 +2,23 @@
 package "username/novel-ledger-checker"
 
 // Values
+pub const VERSION : String = "0.2.0"
+
 pub fn analyze(String, Array[String]) -> String
+
+pub fn analyze_json(String, Array[String]) -> String
+
+pub fn analyze_json_with(String, Array[String], Int32) -> String
+
+pub fn analyze_md(String, Array[String]) -> String
+
+pub fn analyze_md_with(String, Array[String], Int32) -> String
+
+pub fn analyze_with(String, Array[String], Int32) -> String
+
+pub fn character_stats(String, Array[String]) -> String
+
+pub fn collect(String, Array[String]) -> ReportData
 
 pub fn count_han(String) -> Int32
 
@@ -10,13 +26,37 @@ pub fn default_banned() -> Array[String]
 
 pub fn extract_money(String) -> Array[String]
 
+pub fn extract_money_at(String) -> Array[(String, Int32)]
+
 pub fn is_han(Char) -> Bool
+
+pub fn json_escape(String) -> String
+
+pub fn merge_banned(Array[String], Array[String]) -> Array[String]
+
+pub fn money_reconcile(String) -> String
+
+pub fn parse_banned_list(String) -> Array[String]
 
 pub fn parse_cn_number(String) -> Int32
 
 pub fn parse_heading(String) -> (Int32, String)?
 
+pub fn parse_money_value(String) -> (Int32, String)
+
+pub fn parse_nonneg_int(String) -> Int32
+
+pub fn problem_count(ReportData, Int32) -> Int32
+
+pub fn render_text(ReportData) -> String
+
+pub fn render_text_with(ReportData, Int32) -> String
+
+pub fn short_chapters(ReportData, Int32) -> Array[String]
+
 pub fn trim_line(String) -> String
+
+pub fn usage_text() -> String
 
 // Errors
 
@@ -27,6 +67,18 @@ pub struct Chapter {
   han : Int32
   chars : Int32
   start_line : Int32
+}
+
+pub struct ReportData {
+  total_lines : Int32
+  total_han : Int32
+  chapters : Array[Chapter]
+  problems : Array[String]
+  dup_reports : Array[String]
+  banned_hits : Array[String]
+  money_entries : Array[(String, Int32)]
+  money_lines : Array[String]
+  reconcile : String
 }
 
 // Type aliases
