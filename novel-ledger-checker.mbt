@@ -387,6 +387,61 @@ pub fn money_reconcile(text : String) -> String {
 }
 
 ///|
+/// 人物出场统计：给定人物名列表，统计每人总出现次数与出场章节。
+/// 长篇连载中查人物是否被写丢、戏份是否断档。
+pub fn character_stats(text : String, names : Array[String]) -> String {
+  let totals : Array[Int32] = []
+  let per_chapter : Array[Map[Int32, Int32]] = []
+  for _ in names {
+    totals.push(0)
+    per_chapter.push(Map([]))
+  }
+  let mut cur_no = 0
+  for v in text.split("\n") {
+    let line = v.to_owned()
+    match parse_heading(line) {
+      Some((no, _title)) => cur_no = no
+      None => ()
+    }
+    for i in 0..<names.length() {
+      let hits = find_all(line, names[i]).length()
+      if hits > 0 {
+        totals[i] = totals[i] + hits
+        let m = per_chapter[i]
+        m[cur_no] = m.get(cur_no).unwrap_or(0) + hits
+      }
+    }
+  }
+  let b = StringBuilder()
+  b.write_string("\n-- 人物出场统计 --\n")
+  for i in 0..<names.length() {
+    if totals[i] == 0 {
+      b.write_string(
+        "\{names[i]}：未出场（0次），请确认是否被写丢。\n",
+      )
+    } else {
+      b.write_string("\{names[i]}：共\{totals[i]}次，出场：")
+      // 章号升序输出
+      let nos : Array[Int32] = []
+      for no, _c in per_chapter[i] {
+        nos.push(no)
+      }
+      nos.sort()
+      for no in nos {
+        let c = per_chapter[i].get(no).unwrap_or(0)
+        if no == 0 {
+          b.write_string(" 章外(\{c})")
+        } else {
+          b.write_string(" 第\{no}章(\{c})")
+        }
+      }
+      b.write_string("\n")
+    }
+  }
+  b.to_string()
+}
+
+///|
 pub fn default_banned() -> Array[String] {
   [
     "不禁", "竟然", "仿佛", "宛如", "嘴角勾起", "眼中闪过", "心中一震",

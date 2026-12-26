@@ -71,3 +71,15 @@ test "money_reconcile" {
   assert_eq(v, 100)
   assert_eq(u, "块")
 }
+
+///|
+test "character_stats" {
+  let text = "第1章《甲》\n沈独进门，沈独坐下，阿满倒茶。\n第2章《乙》\n阿满出门。\n"
+  let out = @novel-ledger-checker.character_stats(text, [
+    "沈独", "阿满", "顾铁衣",
+  ])
+  assert_true(out.contains("沈独：共2次"))
+  assert_true(out.contains("第1章(2)"))
+  assert_true(out.contains("阿满：共2次"))
+  assert_true(out.contains("顾铁衣：未出场"))
+}
