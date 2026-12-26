@@ -124,3 +124,16 @@ test "short_chapters_min" {
   assert_eq(@novel-ledger-checker.parse_nonneg_int("8k"), -1)
   assert_eq(@novel-ledger-checker.parse_nonneg_int(""), -1)
 }
+
+///|
+test "parse_banned_list" {
+  let got = @novel-ledger-checker.parse_banned_list(
+    "# 编辑部词表\n嘴角勾起\n\n  眼中闪过  \n嘴角勾起\n# 注释\n心中一震\n",
+  )
+  assert_eq(got.length(), 3)
+  assert_eq(got[0], "嘴角勾起")
+  assert_eq(got[1], "眼中闪过")
+  let merged = @novel-ledger-checker.merge_banned(["甲", "乙"], ["乙", "丙"])
+  assert_eq(merged.length(), 3)
+  assert_eq(merged[2], "丙")
+}

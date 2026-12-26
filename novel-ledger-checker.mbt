@@ -888,3 +888,34 @@ pub fn parse_nonneg_int(s : String) -> Int32 {
   }
   acc
 }
+
+///|
+/// 解析禁词表文件内容：一行一词，空行与 # 开头注释跳过，
+/// 自动去首尾空白与重复。编辑部可维护自己的套话词表文件。
+pub fn parse_banned_list(content : String) -> Array[String] {
+  let out : Array[String] = []
+  for v in content.split("\n") {
+    let w = trim_line(v.to_owned())
+    if w != "" && !w.has_prefix("#") && !out.contains(w) {
+      out.push(w)
+    }
+  }
+  out
+}
+
+///|
+/// 合并两份禁词表并去重（保持先后顺序）。
+pub fn merge_banned(a : Array[String], b : Array[String]) -> Array[String] {
+  let out : Array[String] = []
+  for w in a {
+    if !out.contains(w) {
+      out.push(w)
+    }
+  }
+  for w in b {
+    if !out.contains(w) {
+      out.push(w)
+    }
+  }
+  out
+}

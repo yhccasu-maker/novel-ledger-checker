@@ -1,6 +1,6 @@
 ///|
 /// novel-ledger-checker CLI
-/// 用法：moon run --target native cmd/main -- <小说txt路径> [禁词1,禁词2,...] [--names 人物1,人物2,...] [--md|--json] [--min 汉字下限]
+/// 用法：moon run --target native cmd/main -- <小说txt路径> [禁词1,禁词2,...] [--names 人物1,人物2,...] [--md|--json] [--min 汉字下限] [--banned-file 词表文件]
 fn split_csv(s : String) -> Array[String] {
   let out : Array[String] = []
   for v in s.split(",") {
@@ -21,10 +21,14 @@ fn main {
   let mut md = false
   let mut json = false
   let mut min_han = 0
+  let mut banned_file = ""
   let mut i = 1
   while i < args.length() {
     let a = args[i]
-    if a == "--min" && i + 1 < args.length() {
+    if a == "--banned-file" && i + 1 < args.length() {
+      banned_file = args[i + 1]
+      i = i + 2
+    } else if a == "--min" && i + 1 < args.length() {
       min_han = @lib.parse_nonneg_int(args[i + 1])
       if min_han < 0 {
         println("--min 需要非负整数，如 --min 8000")
@@ -52,13 +56,22 @@ fn main {
   }
   if path == "" {
     println(
-      "用法: novel-ledger-checker <小说txt路径> [禁词1,禁词2,...] [--names 人物1,人物2,...] [--md|--json] [--min 汉字下限]",
+      "用法: novel-ledger-checker <小说txt路径> [禁词1,禁词2,...] [--names 人物1,人物2,...] [--md|--json] [--min 汉字下限] [--banned-file 词表文件]",
     )
     println("不给禁词时使用内置套话词表。")
     return
   }
   if banned.length() == 0 {
     banned = @lib.default_banned()
+  }
+  if banned_file != "" {
+    let content = @fs.read_file_to_string(banned_file) catch {
+      _ => {
+        println("读不到禁词表文件：\{banned_file}")
+        return
+      }
+    }
+    banned = @lib.merge_banned(banned, @lib.parse_banned_list(content))
   }
   let text = @fs.read_file_to_string(path) catch {
     _ => {
