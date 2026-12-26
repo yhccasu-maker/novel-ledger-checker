@@ -83,3 +83,16 @@ test "character_stats" {
   assert_true(out.contains("阿满：共2次"))
   assert_true(out.contains("顾铁衣：未出场"))
 }
+
+///|
+test "analyze_md" {
+  let text = "第1章《甲》\n他欠了十两银子。\n第3章《乙》\n正文。\n"
+  let md = @novel-ledger-checker.analyze_md(
+    text,
+    @novel-ledger-checker.default_banned(),
+  )
+  assert_true(md.contains("# 小说账本机检报告"))
+  assert_true(md.contains("| 第1章 | 《甲》 |"))
+  assert_true(md.contains("- 缺章：第2章"))
+  assert_true(md.contains("| 十两 | 1 |"))
+}

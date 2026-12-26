@@ -451,13 +451,27 @@ pub fn default_banned() -> Array[String] {
 }
 
 ///|
-/// 主入口：整本机检，返回验收报告文本。
-pub fn analyze(text : String, banned : Array[String]) -> String {
+/// 结构化机检结果：文本/Markdown/JSON 三种报告共用同一份数据，
+/// 保证不同输出格式口径一致。
+pub struct ReportData {
+  total_lines : Int32
+  total_han : Int32
+  chapters : Array[Chapter]
+  problems : Array[String]
+  dup_reports : Array[String]
+  banned_hits : Array[String]
+  money_entries : Array[(String, Int32)]
+  money_lines : Array[String]
+  reconcile : String
+}
+
+///|
+/// 整本机检，返回结构化结果。
+pub fn collect(text : String, banned : Array[String]) -> ReportData {
   let lines : Array[String] = []
   for v in text.split("\n") {
     lines.push(v.to_owned())
   }
-  // 章节切分
   let chapters : Array[Chapter] = []
   let mut cur_no = 0
   let mut cur_title = ""
@@ -496,7 +510,6 @@ pub fn analyze(text : String, banned : Array[String]) -> String {
           cur_chars = cur_chars + line.length()
         }
     }
-    // 重复段落（归一化后完全相同，汉字>=10 才计）
     let norm = normalize_para(line)
     if count_han(norm) >= 10 {
       match para_map.get(norm) {
@@ -504,17 +517,13 @@ pub fn analyze(text : String, banned : Array[String]) -> String {
         None => para_map[norm] = [lno]
       }
     }
-    // 禁词
     for w in banned {
-      let hits = find_all(line, w)
-      for pos in hits {
+      for pos in find_all(line, w) {
         banned_hits.push("第\{lno}行 第\{pos + 1}字 「\{w}」")
       }
     }
-    // 金额
     for m in extract_money(line) {
-      let c = money_count.get(m).unwrap_or(0)
-      money_count[m] = c + 1
+      money_count[m] = money_count.get(m).unwrap_or(0) + 1
       if money_lines.length() < 60 {
         money_lines.push("第\{lno}行 \{m}")
       }
@@ -529,24 +538,12 @@ pub fn analyze(text : String, banned : Array[String]) -> String {
       start_line: cur_start,
     })
   }
-  // 汇总
-  let b = StringBuilder()
-  b.write_string("==== 小说账本机检报告 ====\n")
   let mut total_han = 0
   for ch in chapters {
     total_han = total_han + ch.han
   }
-  b.write_string(
-    "总行数 \{lines.length()}，章节数 \{chapters.length()}，正文总汉字 \{total_han}\n\n",
-  )
-  b.write_string("-- 逐章字数 --\n")
-  for ch in chapters {
-    b.write_string(
-      "第\{ch.no}章《\{ch.title}》 汉字\{ch.han} 字符\{ch.chars}（起始行\{ch.start_line}）\n",
-    )
-  }
   // 章号连续性 / 重复 / 重名
-  b.write_string("\n-- 章号与标题检查 --\n")
+  let problems : Array[String] = []
   let seen_no : Map[Int32, Int32] = Map([])
   let seen_title : Map[String, Int32] = Map([])
   let mut max_no = 0
@@ -554,44 +551,29 @@ pub fn analyze(text : String, banned : Array[String]) -> String {
     if ch.no > max_no {
       max_no = ch.no
     }
-    let c = seen_no.get(ch.no).unwrap_or(0)
-    seen_no[ch.no] = c + 1
+    seen_no[ch.no] = seen_no.get(ch.no).unwrap_or(0) + 1
     if ch.title != "" {
-      let t = seen_title.get(ch.title).unwrap_or(0)
-      seen_title[ch.title] = t + 1
+      seen_title[ch.title] = seen_title.get(ch.title).unwrap_or(0) + 1
     }
   }
-  let mut problems = 0
   for n in 1..<=max_no {
     match seen_no.get(n) {
-      None => {
-        b.write_string("缺章：第\{n}章\n")
-        problems = problems + 1
-      }
+      None => problems.push("缺章：第\{n}章")
       Some(c) =>
         if c > 1 {
-          b.write_string("章号重复：第\{n}章出现\{c}次\n")
-          problems = problems + 1
+          problems.push("章号重复：第\{n}章出现\{c}次")
         }
     }
   }
   for ch in chapters {
     if ch.title != "" && seen_title.get(ch.title).unwrap_or(0) > 1 {
-      b.write_string("标题重名：《\{ch.title}》（第\{ch.no}章）\n")
-      problems = problems + 1
+      problems.push("标题重名：《\{ch.title}》（第\{ch.no}章）")
     }
   }
-  if problems == 0 {
-    b.write_string("章号连续、无重复、标题无重名。\n")
-  }
   // 重复段落
-  b.write_string(
-    "\n-- 重复段落（归一化完全相同，汉字>=10）--\n",
-  )
-  let mut dup_count = 0
+  let dup_reports : Array[String] = []
   for para, lines_at in para_map {
     if lines_at.length() > 1 {
-      dup_count = dup_count + 1
       let mut where_s = ""
       for w in lines_at {
         where_s = where_s + " \{w}"
@@ -601,33 +583,137 @@ pub fn analyze(text : String, banned : Array[String]) -> String {
       } else {
         para
       }
-      b.write_string(
-        "出现\{lines_at.length()}次（行\{where_s}）：\{preview}\n",
+      dup_reports.push(
+        "出现\{lines_at.length()}次（行\{where_s}）：\{preview}",
       )
     }
   }
-  if dup_count == 0 {
+  let money_entries : Array[(String, Int32)] = []
+  for m, c in money_count {
+    money_entries.push((m, c))
+  }
+  {
+    total_lines: lines.length(),
+    total_han,
+    chapters,
+    problems,
+    dup_reports,
+    banned_hits,
+    money_entries,
+    money_lines,
+    reconcile: money_reconcile(text),
+  }
+}
+
+///|
+/// 纯文本验收报告。
+pub fn render_text(r : ReportData) -> String {
+  let b = StringBuilder()
+  b.write_string("==== 小说账本机检报告 ====\n")
+  b.write_string(
+    "总行数 \{r.total_lines}，章节数 \{r.chapters.length()}，正文总汉字 \{r.total_han}\n\n",
+  )
+  b.write_string("-- 逐章字数 --\n")
+  for ch in r.chapters {
+    b.write_string(
+      "第\{ch.no}章《\{ch.title}》 汉字\{ch.han} 字符\{ch.chars}（起始行\{ch.start_line}）\n",
+    )
+  }
+  b.write_string("\n-- 章号与标题检查 --\n")
+  if r.problems.length() == 0 {
+    b.write_string("章号连续、无重复、标题无重名。\n")
+  }
+  for prob in r.problems {
+    b.write_string(prob + "\n")
+  }
+  b.write_string(
+    "\n-- 重复段落（归一化完全相同，汉字>=10）--\n",
+  )
+  if r.dup_reports.length() == 0 {
     b.write_string("无重复段落。\n")
   }
-  // 禁词
-  b.write_string(
-    "\n-- 禁词/套话命中（共\{banned_hits.length()}处）--\n",
-  )
-  for h in banned_hits {
-    b.write_string(h + "\n")
+  for d in r.dup_reports {
+    b.write_string(d + "\n")
   }
-  if banned_hits.length() == 0 {
+  b.write_string(
+    "\n-- 禁词/套话命中（共\{r.banned_hits.length()}处）--\n",
+  )
+  if r.banned_hits.length() == 0 {
     b.write_string("无命中。\n")
   }
-  // 金额清单
+  for h in r.banned_hits {
+    b.write_string(h + "\n")
+  }
   b.write_string("\n-- 金额表述核对清单 --\n")
-  for m, c in money_count {
-    b.write_string("\{m}：\{c}次\n")
+  for pair in r.money_entries {
+    b.write_string("\{pair.0}：\{pair.1}次\n")
   }
   b.write_string("出现位置（前60处）：\n")
-  for ml in money_lines {
+  for ml in r.money_lines {
     b.write_string(ml + "\n")
   }
-  b.write_string(money_reconcile(text))
+  b.write_string(r.reconcile)
+  b.to_string()
+}
+
+///|
+/// 主入口：整本机检，返回纯文本验收报告。
+pub fn analyze(text : String, banned : Array[String]) -> String {
+  render_text(collect(text, banned))
+}
+
+///|
+/// Markdown 验收报告：逐章字数与金额清单用表格，
+/// 便于贴进编辑部文档/工单。
+pub fn analyze_md(text : String, banned : Array[String]) -> String {
+  let r = collect(text, banned)
+  let b = StringBuilder()
+  b.write_string("# 小说账本机检报告\n\n")
+  b.write_string(
+    "总行数 \{r.total_lines}，章节数 \{r.chapters.length()}，正文总汉字 \{r.total_han}。\n\n",
+  )
+  b.write_string("## 逐章字数\n\n")
+  b.write_string("| 章 | 标题 | 汉字 | 字符 | 起始行 |\n")
+  b.write_string("| --- | --- | ---: | ---: | ---: |\n")
+  for ch in r.chapters {
+    b.write_string(
+      "| 第\{ch.no}章 | 《\{ch.title}》 | \{ch.han} | \{ch.chars} | \{ch.start_line} |\n",
+    )
+  }
+  b.write_string("\n## 章号与标题检查\n\n")
+  if r.problems.length() == 0 {
+    b.write_string("- 章号连续、无重复、标题无重名。\n")
+  }
+  for prob in r.problems {
+    b.write_string("- \{prob}\n")
+  }
+  b.write_string("\n## 重复段落\n\n")
+  if r.dup_reports.length() == 0 {
+    b.write_string("- 无重复段落。\n")
+  }
+  for d in r.dup_reports {
+    b.write_string("- \{d}\n")
+  }
+  b.write_string(
+    "\n## 禁词/套话命中（共\{r.banned_hits.length()}处）\n\n",
+  )
+  if r.banned_hits.length() == 0 {
+    b.write_string("- 无命中。\n")
+  }
+  for h in r.banned_hits {
+    b.write_string("- \{h}\n")
+  }
+  b.write_string("\n## 金额表述核对清单\n\n")
+  b.write_string("| 金额 | 次数 |\n| --- | ---: |\n")
+  for pair in r.money_entries {
+    b.write_string("| \{pair.0} | \{pair.1} |\n")
+  }
+  b.write_string("\n## 金额自动对账\n\n")
+  for v in r.reconcile.split("\n") {
+    let line = v.to_owned()
+    if line != "" && !line.contains("金额自动对账（") {
+      b.write_string("- \{line}\n")
+    }
+  }
   b.to_string()
 }
