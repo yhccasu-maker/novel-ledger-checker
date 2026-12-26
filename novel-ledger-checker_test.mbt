@@ -96,3 +96,16 @@ test "analyze_md" {
   assert_true(md.contains("- 缺章：第2章"))
   assert_true(md.contains("| 十两 | 1 |"))
 }
+
+///|
+test "analyze_json" {
+  let text = "第1章《甲\"乙》\n他欠了十两银子。\n"
+  let out = @novel-ledger-checker.analyze_json(
+    text,
+    @novel-ledger-checker.default_banned(),
+  )
+  assert_true(out.contains("\"total_han\""))
+  assert_true(out.contains("甲\\\"乙"))
+  assert_true(out.contains("{\"amount\": \"十两\", \"count\": 1}"))
+  assert_eq(@novel-ledger-checker.json_escape("a\\b"), "a\\\\b")
+}

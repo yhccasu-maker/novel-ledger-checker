@@ -1,6 +1,6 @@
 ///|
 /// novel-ledger-checker CLI
-/// 用法：moon run --target native cmd/main -- <小说txt路径> [禁词1,禁词2,...] [--names 人物1,人物2,...] [--md]
+/// 用法：moon run --target native cmd/main -- <小说txt路径> [禁词1,禁词2,...] [--names 人物1,人物2,...] [--md|--json]
 fn split_csv(s : String) -> Array[String] {
   let out : Array[String] = []
   for v in s.split(",") {
@@ -19,10 +19,14 @@ fn main {
   let mut banned : Array[String] = []
   let mut names : Array[String] = []
   let mut md = false
+  let mut json = false
   let mut i = 1
   while i < args.length() {
     let a = args[i]
-    if a == "--md" {
+    if a == "--json" {
+      json = true
+      i = i + 1
+    } else if a == "--md" {
       md = true
       i = i + 1
     } else if a == "--names" && i + 1 < args.length() {
@@ -40,7 +44,7 @@ fn main {
   }
   if path == "" {
     println(
-      "用法: novel-ledger-checker <小说txt路径> [禁词1,禁词2,...] [--names 人物1,人物2,...] [--md]",
+      "用法: novel-ledger-checker <小说txt路径> [禁词1,禁词2,...] [--names 人物1,人物2,...] [--md|--json]",
     )
     println("不给禁词时使用内置套话词表。")
     return
@@ -54,7 +58,9 @@ fn main {
       return
     }
   }
-  if md {
+  if json {
+    println(@lib.analyze_json(text, banned))
+  } else if md {
     println(@lib.analyze_md(text, banned))
   } else {
     println(@lib.analyze(text, banned))

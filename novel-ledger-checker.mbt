@@ -717,3 +717,83 @@ pub fn analyze_md(text : String, banned : Array[String]) -> String {
   }
   b.to_string()
 }
+
+///|
+/// JSON 字符串转义（引号、反斜杠、控制字符）。
+pub fn json_escape(s : String) -> String {
+  let b = StringBuilder()
+  for c in s {
+    match c {
+      '"' => b.write_string("\\\"")
+      '\\' => b.write_string("\\\\")
+      '\n' => b.write_string("\\n")
+      '\r' => b.write_string("\\r")
+      '\t' => b.write_string("\\t")
+      _ =>
+        if c.to_int() < 0x20 {
+          b.write_string("\\u00")
+          let hex : Array[Char] = [
+            '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd',
+            'e', 'f',
+          ]
+          b.write_char(hex[c.to_int() / 16])
+          b.write_char(hex[c.to_int() % 16])
+        } else {
+          b.write_char(c)
+        }
+    }
+  }
+  b.to_string()
+}
+
+///|
+fn json_str_array(items : Array[String]) -> String {
+  let b = StringBuilder()
+  b.write_string("[")
+  for i in 0..<items.length() {
+    if i > 0 {
+      b.write_string(", ")
+    }
+    b.write_string("\"" + json_escape(items[i]) + "\"")
+  }
+  b.write_string("]")
+  b.to_string()
+}
+
+///|
+/// JSON 验收报告：供脚本/CI 消费，字段与文本报告同源。
+pub fn analyze_json(text : String, banned : Array[String]) -> String {
+  let r = collect(text, banned)
+  let b = StringBuilder()
+  b.write_string("{\n")
+  b.write_string("  \"total_lines\": \{r.total_lines},\n")
+  b.write_string("  \"total_han\": \{r.total_han},\n")
+  b.write_string("  \"chapters\": [")
+  for i in 0..<r.chapters.length() {
+    let ch = r.chapters[i]
+    if i > 0 {
+      b.write_string(", ")
+    }
+    b.write_string(
+      "{\"no\": \{ch.no}, \"title\": \"\{json_escape(ch.title)}\", \"han\": \{ch.han}, \"chars\": \{ch.chars}, \"start_line\": \{ch.start_line}}",
+    )
+  }
+  b.write_string("],\n")
+  b.write_string("  \"problems\": \{json_str_array(r.problems)},\n")
+  b.write_string("  \"dup_reports\": \{json_str_array(r.dup_reports)},\n")
+  b.write_string("  \"banned_hits\": \{json_str_array(r.banned_hits)},\n")
+  b.write_string("  \"money\": [")
+  for i in 0..<r.money_entries.length() {
+    let pair = r.money_entries[i]
+    if i > 0 {
+      b.write_string(", ")
+    }
+    b.write_string(
+      "{\"amount\": \"\{json_escape(pair.0)}\", \"count\": \{pair.1}}",
+    )
+  }
+  b.write_string("],\n")
+  b.write_string("  \"reconcile\": \"\{json_escape(r.reconcile)}\"\n")
+  b.write_string("}\n")
+  b.to_string()
+}
