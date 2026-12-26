@@ -146,3 +146,63 @@ test "usage_and_version" {
   assert_true(u.contains("--min"))
   assert_true(u.contains(@novel-ledger-checker.VERSION))
 }
+
+///|
+test "boundary_empty_and_no_chapters" {
+  let empty = @novel-ledger-checker.analyze(
+    "",
+    @novel-ledger-checker.default_banned(),
+  )
+  assert_true(empty.contains("章节数 0"))
+  assert_true(empty.contains("无重复段落"))
+  let plain = @novel-ledger-checker.analyze(
+    "只有正文，没有章号。\n第二行也是正文。\n",
+    @novel-ledger-checker.default_banned(),
+  )
+  assert_true(plain.contains("章节数 0"))
+  assert_true(plain.contains("章号连续"))
+}
+
+///|
+test "boundary_cn_heading_and_numbers" {
+  match
+    @novel-ledger-checker.parse_heading("第一百二十三章《大结局》") {
+    Some((no, title)) => {
+      assert_eq(no, 123)
+      assert_eq(title, "大结局")
+    }
+    None => assert_true(false)
+  }
+  assert_eq(@novel-ledger-checker.parse_cn_number("一万"), 10000)
+  assert_eq(@novel-ledger-checker.parse_cn_number("两百"), 200)
+  assert_eq(@novel-ledger-checker.parse_cn_number("abc"), -1)
+  assert_true(@novel-ledger-checker.parse_heading("第章《无号》") is None)
+  assert_true(@novel-ledger-checker.parse_heading("第0章《零》") is None)
+}
+
+///|
+test "boundary_money" {
+  // 「两」作量词不算金额；中文大额可解析
+  let got = @novel-ledger-checker.extract_money(
+    "两个人抬着两百两银子进门。",
+  )
+  assert_eq(got.length(), 1)
+  assert_eq(got[0], "两百两")
+  let (v, u) = @novel-ledger-checker.parse_money_value("一万贯")
+  assert_eq(v, 10000)
+  assert_eq(u, "贯")
+  let none_ctx = @novel-ledger-checker.money_reconcile(
+    "桌上放着十两银子。\n",
+  )
+  assert_true(none_ctx.contains("未识别到"))
+}
+
+///|
+test "boundary_short_dup_ignored" {
+  // 汉字不足10的重复短句不报重复段落，避免误报对话口头禅
+  let out = @novel-ledger-checker.analyze(
+    "第1章《甲》\n他说好。\n他说好。\n",
+    @novel-ledger-checker.default_banned(),
+  )
+  assert_true(out.contains("无重复段落"))
+}
