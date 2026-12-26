@@ -55,3 +55,19 @@ test "analyze_report" {
   assert_true(report.contains("嘴角勾起"))
   assert_true(report.contains("十两：1次"))
 }
+
+///|
+test "money_reconcile" {
+  let ok = @novel-ledger-checker.money_reconcile(
+    "他欠三十两。\n后来还了十两，余下二十两。\n",
+  )
+  assert_true(ok.contains("欠30 还10 余20"))
+  assert_true(ok.contains("勾稽一致"))
+  let bad = @novel-ledger-checker.money_reconcile(
+    "他欠三十两，还了十两，余下五两。\n",
+  )
+  assert_true(bad.contains("不一致"))
+  let (v, u) = @novel-ledger-checker.parse_money_value("一百块")
+  assert_eq(v, 100)
+  assert_eq(u, "块")
+}

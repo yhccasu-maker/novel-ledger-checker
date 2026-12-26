@@ -227,13 +227,13 @@ fn is_number_char(c : Char) -> Bool {
 }
 
 ///|
-/// 从一行中提取金额表述，如「三十两」「10元」「一百块」。
-pub fn extract_money(line : String) -> Array[String] {
+/// 从一行中提取金额表述及起始位置，如「三十两」「10元」「一百块」。
+pub fn extract_money_at(line : String) -> Array[(String, Int32)] {
   let chars : Array[Char] = []
   for c in line {
     chars.push(c)
   }
-  let out : Array[String] = []
+  let out : Array[(String, Int32)] = []
   for i in 0..<chars.length() {
     if is_money_unit(chars[i]) && i > 0 {
       // 「两」作量词（两个人）不算金额：前字须是数字
@@ -248,11 +248,142 @@ pub fn extract_money(line : String) -> Array[String] {
         for k in (j + 1)..<=i {
           b.write_char(chars[k])
         }
-        out.push(b.to_string())
+        out.push((b.to_string(), j + 1))
       }
     }
   }
   out
+}
+
+///|
+pub fn extract_money(line : String) -> Array[String] {
+  let out : Array[String] = []
+  for pair in extract_money_at(line) {
+    out.push(pair.0)
+  }
+  out
+}
+
+///|
+/// 解析金额表述的数值与单位：「三十两」-> (30, "两")，「10元」-> (10, "元")。
+/// 无法解析数值时返回 (-1, 单位)。
+pub fn parse_money_value(m : String) -> (Int32, String) {
+  let chars : Array[Char] = []
+  for c in m {
+    chars.push(c)
+  }
+  if chars.length() < 2 {
+    return (-1, m)
+  }
+  let unit = chars[chars.length() - 1].to_string()
+  let num_b = StringBuilder()
+  for i in 0..<(chars.length() - 1) {
+    num_b.write_char(chars[i])
+  }
+  let num_s = num_b.to_string()
+  let mut all_digit = true
+  let mut acc = 0
+  for c in num_s {
+    let v = c.to_int()
+    if v >= 48 && v <= 57 {
+      acc = acc * 10 + (v - 48)
+    } else {
+      all_digit = false
+    }
+  }
+  if all_digit {
+    (acc, unit)
+  } else {
+    (parse_cn_number(num_s), unit)
+  }
+}
+
+///|
+/// 按金额前 8 字内的最近关键词分类：欠/借/赊/认下=欠账，还/付/偿=已还，余/剩=余额。
+/// 返回 "debt" / "paid" / "remain" / ""（无语境）。
+fn money_context(line : String, pos : Int32) -> String {
+  let chars : Array[Char] = []
+  for c in line {
+    chars.push(c)
+  }
+  let lo = if pos > 8 { pos - 8 } else { 0 }
+  let b = StringBuilder()
+  for i in lo..<pos {
+    b.write_char(chars[i])
+  }
+  let window = b.to_string()
+  let keywords : Array[(String, String)] = [
+    ("欠", "debt"),
+    ("借", "debt"),
+    ("赊", "debt"),
+    ("认下", "debt"),
+    ("还", "paid"),
+    ("付", "paid"),
+    ("偿", "paid"),
+    ("余", "remain"),
+    ("剩", "remain"),
+  ]
+  let mut best_at = -1
+  let mut best = ""
+  for pair in keywords {
+    let (kw, kind) = pair
+    for at in find_all(window, kw) {
+      if at > best_at {
+        best_at = at
+        best = kind
+      }
+    }
+  }
+  best
+}
+
+///|
+/// 金额自动对账：按单位汇总欠/还/余，勾稽「欠 - 还 = 余」，
+/// 不一致时提示人工核对（语境分类为启发式，不下定论）。
+pub fn money_reconcile(text : String) -> String {
+  let totals : Map[String, Int32] = Map([])
+  let units : Array[String] = []
+  for v in text.split("\n") {
+    let line = v.to_owned()
+    for pair in extract_money_at(line) {
+      let (m, pos) = pair
+      let kind = money_context(line, pos)
+      if kind != "" {
+        let (value, unit) = parse_money_value(m)
+        if value >= 0 {
+          if !units.contains(unit) {
+            units.push(unit)
+          }
+          let key = kind + "|" + unit
+          totals[key] = totals.get(key).unwrap_or(0) + value
+        }
+      }
+    }
+  }
+  let b = StringBuilder()
+  b.write_string("\n-- 金额自动对账（欠/还/余勾稽）--\n")
+  if units.length() == 0 {
+    b.write_string("未识别到带欠/还/余语境的金额。\n")
+    return b.to_string()
+  }
+  for unit in units {
+    let debt = totals.get("debt|" + unit).unwrap_or(0)
+    let paid = totals.get("paid|" + unit).unwrap_or(0)
+    let remain = totals.get("remain|" + unit).unwrap_or(0)
+    b.write_string("单位「\{unit}」：欠\{debt} 还\{paid} 余\{remain}")
+    if debt > 0 && remain > 0 {
+      if debt - paid == remain {
+        b.write_string("，勾稽一致（欠-还=余）。\n")
+      } else {
+        b.write_string(
+          "，欠-还=\{debt - paid} 与余\{remain}不一致，请人工核对账本。\n",
+        )
+      }
+    } else {
+      b.write_string("（欠或余缺失，仅汇总）。\n")
+    }
+  }
+  b.to_string()
 }
 
 ///|
@@ -442,5 +573,6 @@ pub fn analyze(text : String, banned : Array[String]) -> String {
   for ml in money_lines {
     b.write_string(ml + "\n")
   }
+  b.write_string(money_reconcile(text))
   b.to_string()
 }
