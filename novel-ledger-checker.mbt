@@ -608,6 +608,12 @@ pub fn collect(text : String, banned : Array[String]) -> ReportData {
 ///|
 /// 纯文本验收报告。
 pub fn render_text(r : ReportData) -> String {
+  render_text_with(r, 0)
+}
+
+///|
+/// 纯文本报告，min_han>0 时附章节字数下限警告。
+pub fn render_text_with(r : ReportData, min_han : Int32) -> String {
   let b = StringBuilder()
   b.write_string("==== 小说账本机检报告 ====\n")
   b.write_string(
@@ -653,6 +659,16 @@ pub fn render_text(r : ReportData) -> String {
     b.write_string(ml + "\n")
   }
   b.write_string(r.reconcile)
+  if min_han > 0 {
+    let shorts = short_chapters(r, min_han)
+    b.write_string("\n-- 章节字数下限警告（<\{min_han}汉字）--\n")
+    if shorts.length() == 0 {
+      b.write_string("全部章节达标。\n")
+    }
+    for sh in shorts {
+      b.write_string(sh + "\n")
+    }
+  }
   b.to_string()
 }
 
@@ -663,9 +679,27 @@ pub fn analyze(text : String, banned : Array[String]) -> String {
 }
 
 ///|
+pub fn analyze_with(
+  text : String,
+  banned : Array[String],
+  min_han : Int32,
+) -> String {
+  render_text_with(collect(text, banned), min_han)
+}
+
+///|
 /// Markdown 验收报告：逐章字数与金额清单用表格，
 /// 便于贴进编辑部文档/工单。
 pub fn analyze_md(text : String, banned : Array[String]) -> String {
+  analyze_md_with(text, banned, 0)
+}
+
+///|
+pub fn analyze_md_with(
+  text : String,
+  banned : Array[String],
+  min_han : Int32,
+) -> String {
   let r = collect(text, banned)
   let b = StringBuilder()
   b.write_string("# 小说账本机检报告\n\n")
@@ -713,6 +747,16 @@ pub fn analyze_md(text : String, banned : Array[String]) -> String {
     let line = v.to_owned()
     if line != "" && !line.contains("金额自动对账（") {
       b.write_string("- \{line}\n")
+    }
+  }
+  if min_han > 0 {
+    let shorts = short_chapters(r, min_han)
+    b.write_string("\n## 章节字数下限警告（<\{min_han}汉字）\n\n")
+    if shorts.length() == 0 {
+      b.write_string("- 全部章节达标。\n")
+    }
+    for sh in shorts {
+      b.write_string("- \{sh}\n")
     }
   }
   b.to_string()
@@ -763,6 +807,15 @@ fn json_str_array(items : Array[String]) -> String {
 ///|
 /// JSON 验收报告：供脚本/CI 消费，字段与文本报告同源。
 pub fn analyze_json(text : String, banned : Array[String]) -> String {
+  analyze_json_with(text, banned, 0)
+}
+
+///|
+pub fn analyze_json_with(
+  text : String,
+  banned : Array[String],
+  min_han : Int32,
+) -> String {
   let r = collect(text, banned)
   let b = StringBuilder()
   b.write_string("{\n")
@@ -793,7 +846,45 @@ pub fn analyze_json(text : String, banned : Array[String]) -> String {
     )
   }
   b.write_string("],\n")
-  b.write_string("  \"reconcile\": \"\{json_escape(r.reconcile)}\"\n")
+  b.write_string("  \"reconcile\": \"\{json_escape(r.reconcile)}\",\n")
+  b.write_string(
+    "  \"short_chapters\": \{json_str_array(short_chapters(r, min_han))}\n",
+  )
   b.write_string("}\n")
   b.to_string()
+}
+
+///|
+/// 低于字数下限的章节清单（min_han<=0 时为空）。
+/// 连载结构定死后（如大章8000汉字）逐章验收用。
+pub fn short_chapters(r : ReportData, min_han : Int32) -> Array[String] {
+  let out : Array[String] = []
+  if min_han <= 0 {
+    return out
+  }
+  for ch in r.chapters {
+    if ch.han < min_han {
+      out.push(
+        "第\{ch.no}章《\{ch.title}》汉字\{ch.han}，低于下限\{min_han}，差\{min_han - ch.han}",
+      )
+    }
+  }
+  out
+}
+
+///|
+/// 解析非负整数参数，失败返回 -1。
+pub fn parse_nonneg_int(s : String) -> Int32 {
+  if s == "" {
+    return -1
+  }
+  let mut acc = 0
+  for c in s {
+    let v = c.to_int()
+    if v < 48 || v > 57 {
+      return -1
+    }
+    acc = acc * 10 + (v - 48)
+  }
+  acc
 }

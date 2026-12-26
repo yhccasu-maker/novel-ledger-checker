@@ -109,3 +109,18 @@ test "analyze_json" {
   assert_true(out.contains("{\"amount\": \"十两\", \"count\": 1}"))
   assert_eq(@novel-ledger-checker.json_escape("a\\b"), "a\\\\b")
 }
+
+///|
+test "short_chapters_min" {
+  let text = "第1章《甲》\n短。\n第2章《乙》\n这是一章比较长的正文内容用来超过下限测试。\n"
+  let out = @novel-ledger-checker.analyze_with(
+    text,
+    @novel-ledger-checker.default_banned(),
+    10,
+  )
+  assert_true(out.contains("第1章《甲》汉字1，低于下限10，差9"))
+  assert_true(!out.contains("第2章《乙》汉字"))
+  assert_eq(@novel-ledger-checker.parse_nonneg_int("8000"), 8000)
+  assert_eq(@novel-ledger-checker.parse_nonneg_int("8k"), -1)
+  assert_eq(@novel-ledger-checker.parse_nonneg_int(""), -1)
+}

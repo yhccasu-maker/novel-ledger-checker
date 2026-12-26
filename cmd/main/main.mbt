@@ -1,6 +1,6 @@
 ///|
 /// novel-ledger-checker CLI
-/// 用法：moon run --target native cmd/main -- <小说txt路径> [禁词1,禁词2,...] [--names 人物1,人物2,...] [--md|--json]
+/// 用法：moon run --target native cmd/main -- <小说txt路径> [禁词1,禁词2,...] [--names 人物1,人物2,...] [--md|--json] [--min 汉字下限]
 fn split_csv(s : String) -> Array[String] {
   let out : Array[String] = []
   for v in s.split(",") {
@@ -20,10 +20,18 @@ fn main {
   let mut names : Array[String] = []
   let mut md = false
   let mut json = false
+  let mut min_han = 0
   let mut i = 1
   while i < args.length() {
     let a = args[i]
-    if a == "--json" {
+    if a == "--min" && i + 1 < args.length() {
+      min_han = @lib.parse_nonneg_int(args[i + 1])
+      if min_han < 0 {
+        println("--min 需要非负整数，如 --min 8000")
+        return
+      }
+      i = i + 2
+    } else if a == "--json" {
       json = true
       i = i + 1
     } else if a == "--md" {
@@ -44,7 +52,7 @@ fn main {
   }
   if path == "" {
     println(
-      "用法: novel-ledger-checker <小说txt路径> [禁词1,禁词2,...] [--names 人物1,人物2,...] [--md|--json]",
+      "用法: novel-ledger-checker <小说txt路径> [禁词1,禁词2,...] [--names 人物1,人物2,...] [--md|--json] [--min 汉字下限]",
     )
     println("不给禁词时使用内置套话词表。")
     return
@@ -59,11 +67,11 @@ fn main {
     }
   }
   if json {
-    println(@lib.analyze_json(text, banned))
+    println(@lib.analyze_json_with(text, banned, min_han))
   } else if md {
-    println(@lib.analyze_md(text, banned))
+    println(@lib.analyze_md_with(text, banned, min_han))
   } else {
-    println(@lib.analyze(text, banned))
+    println(@lib.analyze_with(text, banned, min_han))
   }
   if names.length() > 0 {
     println(@lib.character_stats(text, names))
