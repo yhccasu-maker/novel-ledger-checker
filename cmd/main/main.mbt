@@ -42,7 +42,7 @@ fn main {
       min_han = @lib.parse_nonneg_int(args[i + 1])
       if min_han < 0 {
         println("--min 需要非负整数，如 --min 8000")
-        return
+        @env.exit(2)
       }
       i = i + 2
     } else if a == "--json" {
@@ -66,7 +66,7 @@ fn main {
   }
   if path == "" {
     println(@lib.usage_text())
-    return
+    @env.exit(2)
   }
   if banned.length() == 0 {
     banned = @lib.default_banned()
@@ -75,7 +75,7 @@ fn main {
     let content = @fs.read_file_to_string(banned_file) catch {
       _ => {
         println("读不到禁词表文件：\{banned_file}")
-        return
+        @env.exit(2)
       }
     }
     banned = @lib.merge_banned(banned, @lib.parse_banned_list(content))
@@ -83,7 +83,7 @@ fn main {
   let text = @fs.read_file_to_string(path) catch {
     _ => {
       println("读不到文件：\{path}")
-      return
+      @env.exit(2)
     }
   }
   if json {
@@ -95,5 +95,9 @@ fn main {
   }
   if names.length() > 0 {
     println(@lib.character_stats(text, names))
+  }
+  let problems = @lib.problem_count(@lib.collect(text, banned), min_han)
+  if problems > 0 {
+    @env.exit(1)
   }
 }

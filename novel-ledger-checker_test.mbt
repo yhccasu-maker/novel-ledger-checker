@@ -206,3 +206,19 @@ test "boundary_short_dup_ignored" {
   )
   assert_true(out.contains("无重复段落"))
 }
+
+///|
+test "problem_count" {
+  let dirty = @novel-ledger-checker.collect(
+    "第1章《甲》\n嘴角勾起。\n第3章《乙》\n正文。\n",
+    @novel-ledger-checker.default_banned(),
+  )
+  // 缺章1 + 禁词1 = 2
+  assert_eq(@novel-ledger-checker.problem_count(dirty, 0), 2)
+  let clean = @novel-ledger-checker.collect(
+    "第1章《甲》\n他推门进来，把账本放在桌上。\n",
+    @novel-ledger-checker.default_banned(),
+  )
+  assert_eq(@novel-ledger-checker.problem_count(clean, 0), 0)
+  assert_true(@novel-ledger-checker.problem_count(clean, 8000) > 0)
+}

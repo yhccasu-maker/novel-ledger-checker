@@ -938,5 +938,16 @@ pub fn usage_text() -> String {
   "  --banned-file 文件    加载禁词表（一行一词，# 为注释），与内置表合并\n" +
   "  --help                显示本帮助\n" +
   "  --version             显示版本\n" +
-  "不给禁词时使用内置套话词表。"
+  "不给禁词时使用内置套话词表。\n" +
+  "退出码: 0=无问题 1=检出问题 2=参数/文件错误"
+}
+
+///|
+/// 问题总数：章号/标题问题 + 重复段落 + 禁词命中 + 低于字数下限章节。
+/// CLI 据此决定退出码（0=干净，1=检出问题，2=参数/文件错误），供 CI 卡验收。
+pub fn problem_count(r : ReportData, min_han : Int32) -> Int32 {
+  r.problems.length() +
+  r.dup_reports.length() +
+  r.banned_hits.length() +
+  short_chapters(r, min_han).length()
 }
