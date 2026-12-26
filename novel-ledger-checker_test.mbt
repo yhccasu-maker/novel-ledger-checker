@@ -26,9 +26,7 @@ test "parse_heading" {
     }
     None => assert_true(false)
   }
-  assert_true(
-    @novel-ledger-checker.parse_heading("普通正文一行").is_none(),
-  )
+  assert_true(@novel-ledger-checker.parse_heading("普通正文一行") is None)
 }
 
 ///|
