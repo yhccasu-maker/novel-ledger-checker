@@ -26,7 +26,9 @@ test "parse_heading" {
     }
     None => assert_true(false)
   }
-  assert_true(@novel-ledger-checker.parse_heading("普通正文一行") is None)
+  assert_true(
+    @novel-ledger-checker.parse_heading("普通正文一行").is_none(),
+  )
 }
 
 ///|
@@ -142,6 +144,7 @@ test "usage_and_version" {
   let u = @novel-ledger-checker.usage_text()
   assert_true(u.contains("--banned-file"))
   assert_true(u.contains("--min"))
+  assert_true(u.contains("近似重复"))
   assert_true(u.contains(@novel-ledger-checker.VERSION))
 }
 
@@ -153,6 +156,7 @@ test "boundary_empty_and_no_chapters" {
   )
   assert_true(empty.contains("章节数 0"))
   assert_true(empty.contains("无重复段落"))
+  assert_true(empty.contains("无近似重复段落"))
   let plain = @novel-ledger-checker.analyze(
     "只有正文，没有章号。\n第二行也是正文。\n",
     @novel-ledger-checker.default_banned(),
@@ -206,6 +210,66 @@ test "boundary_short_dup_ignored" {
 }
 
 ///|
+test "para_similarity_percent" {
+  let a = "沈独把账本压在桌上，抬头看着门外站着的人，慢慢说道规矩立在这里，谁来都一样。"
+  // 完全相同为 100；改四个字的复制仍在阈值 80 以上
+  assert_eq(@novel-ledger-checker.para_similarity_percent(a, a), 100)
+  let b = "沈独把契纸压在桌上，抬头看着门外站着的人，缓缓说道规矩立在这里，谁来都一样。"
+  assert_true(@novel-ledger-checker.para_similarity_percent(a, b) >= 80)
+  // 无关段落远低于阈值
+  let c = "阿满去厨房烧水，锅里的米粥咕嘟作响，窗外雪落满了院子里的青石板路。"
+  assert_true(@novel-ledger-checker.para_similarity_percent(a, c) < 80)
+  // 空串与单字不崩溃
+  assert_eq(@novel-ledger-checker.para_similarity_percent("", "甲"), 0)
+}
+
+test "near_dup_detection" {
+  // 改字复制：完全相同检测抓不到，近似重复应报出并带相似度
+  let text = "第1章《甲》\n沈独把账本压在桌上，抬头看着门外站着的人，慢慢说道规矩立在这里，谁来都一样。\n第2章《乙》\n沈独把契纸压在桌上，抬头看着门外站着的人，缓缓说道规矩立在这里，谁来都一样。\n"
+  let out = @novel-ledger-checker.analyze(
+    text,
+    @novel-ledger-checker.default_banned(),
+  )
+  assert_true(out.contains("无重复段落"))
+  assert_true(out.contains("近似重复段落"))
+  assert_true(out.contains("相似度"))
+  // 三格式口径一致：MD 有小节，JSON 有字段
+  let md = @novel-ledger-checker.analyze_md(
+    text,
+    @novel-ledger-checker.default_banned(),
+  )
+  assert_true(md.contains("## 近似重复段落"))
+  assert_true(md.contains("相似度"))
+  let json = @novel-ledger-checker.analyze_json(
+    text,
+    @novel-ledger-checker.default_banned(),
+  )
+  assert_true(json.contains("\"near_dup_reports\""))
+  assert_true(json.contains("相似度"))
+  // 近似重复计入问题总数（退出码据此为 1）
+  let r = @novel-ledger-checker.collect(
+    text,
+    @novel-ledger-checker.default_banned(),
+  )
+  assert_eq(r.near_dup_reports.length(), 1)
+  assert_eq(@novel-ledger-checker.problem_count(r, 0), 1)
+}
+
+test "near_dup_short_and_unrelated_ignored" {
+  // 汉字不足 20 的相似短句不报，避免误报对话口头禅
+  let short = @novel-ledger-checker.analyze(
+    "第1章《甲》\n他把门推开走了进去。\n他把门推开走了出来。\n",
+    @novel-ledger-checker.default_banned(),
+  )
+  assert_true(short.contains("无近似重复段落"))
+  // 足够长但内容无关的段落不报
+  let unrelated = @novel-ledger-checker.analyze(
+    "第1章《甲》\n沈独把账本压在桌上，抬头看着门外站着的人，慢慢说道规矩立在这里，谁来都一样。\n阿满去厨房烧水，锅里的米粥咕嘟作响，窗外雪落满了院子里的青石板路。\n",
+    @novel-ledger-checker.default_banned(),
+  )
+  assert_true(unrelated.contains("无近似重复段落"))
+}
+
 test "problem_count" {
   let dirty = @novel-ledger-checker.collect(
     "第1章《甲》\n嘴角勾起。\n第3章《乙》\n正文。\n",

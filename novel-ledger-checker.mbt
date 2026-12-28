@@ -182,6 +182,74 @@ fn normalize_para(s : String) -> String {
 }
 
 ///|
+/// 段落的字符二元组集合（去重）：近似重复检测的指纹。
+/// 改几个字、增删短语只影响局部二元组，整体集合仍高度重合；
+/// 与逐字对位比较不同，插入/删除造成的错位不会让相似度崩掉。
+fn bigram_set(s : String) -> Map[String, Bool] {
+  let chars : Array[Char] = []
+  for c in s {
+    chars.push(c)
+  }
+  let out : Map[String, Bool] = Map([])
+  if chars.length() < 2 {
+    return out
+  }
+  for i in 0..<(chars.length() - 1) {
+    let b = StringBuilder()
+    b.write_char(chars[i])
+    b.write_char(chars[i + 1])
+    out[b.to_string()] = true
+  }
+  out
+}
+
+///|
+/// 两个二元组集合的 Dice 相似度百分比（整数，0..=100）：
+/// 2*交集 / (|A|+|B|)。任一为空时返回 0。
+fn dice_percent(
+  a : Map[String, Bool],
+  a_count : Int32,
+  b : Map[String, Bool],
+  b_count : Int32,
+) -> Int32 {
+  if a_count == 0 || b_count == 0 {
+    return 0
+  }
+  let mut inter = 0
+  for bg, _v in a {
+    match b.get(bg) {
+      Some(_) => inter = inter + 1
+      None => ()
+    }
+  }
+  200 * inter / (a_count + b_count)
+}
+
+///|
+/// 两段文字的近似重复相似度百分比（0..=100）：
+/// 先去空白归一化，再按字符二元组集合算 Dice 系数。
+/// 完全相同为 100；改几个字的复制通常在 80 以上；
+/// 无关段落一般远低于 80。供编辑部单段比对与测试使用。
+pub fn para_similarity_percent(a : String, b : String) -> Int32 {
+  let na = normalize_para(a)
+  let nb = normalize_para(b)
+  if na == nb {
+    return 100
+  }
+  let set_a = bigram_set(na)
+  let set_b = bigram_set(nb)
+  let mut count_a = 0
+  for _bg, _v in set_a {
+    count_a = count_a + 1
+  }
+  let mut count_b = 0
+  for _bg, _v in set_b {
+    count_b = count_b + 1
+  }
+  dice_percent(set_a, count_a, set_b, count_b)
+}
+
+///|
 fn find_all(hay : String, needle : String) -> Array[Int32] {
   let h : Array[Char] = []
   for c in hay {
@@ -459,6 +527,7 @@ pub struct ReportData {
   chapters : Array[Chapter]
   problems : Array[String]
   dup_reports : Array[String]
+  near_dup_reports : Array[String]
   banned_hits : Array[String]
   money_entries : Array[(String, Int32)]
   money_lines : Array[String]
@@ -480,6 +549,7 @@ pub fn collect(text : String, banned : Array[String]) -> ReportData {
   let mut cur_start = 0
   let mut in_chapter = false
   let para_map : Map[String, Array[Int32]] = Map([])
+  let para_order : Array[String] = []
   let banned_hits : Array[String] = []
   let money_count : Map[String, Int32] = Map([])
   let money_lines : Array[String] = []
@@ -514,7 +584,10 @@ pub fn collect(text : String, banned : Array[String]) -> ReportData {
     if count_han(norm) >= 10 {
       match para_map.get(norm) {
         Some(arr) => arr.push(lno)
-        None => para_map[norm] = [lno]
+        None => {
+          para_map[norm] = [lno]
+          para_order.push(norm)
+        }
       }
     }
     for w in banned {
@@ -588,6 +661,100 @@ pub fn collect(text : String, banned : Array[String]) -> ReportData {
       )
     }
   }
+  // 近似重复段落：改几个字的复制，完全相同检测抓不到。
+  // 只看汉字>=20 的段落（短句/口头禅不误报），相似度阈值 80%。
+  // 候选对不做整本两两硬比：先用低频二元组倒排索引找共享
+  // 至少 3 个低频二元组的段落对，再对候选对算精确 Dice 相似度。
+  // 高频二元组（出现在 >20 段中，如常用搭配）不进索引，
+  // 避免整本规模下候选对爆炸；完全相同的段落已在上面报过，
+  // 这里按归一化文本去重后比对，不重复报。
+  let cand_norms : Array[String] = []
+  let cand_lines : Array[Int32] = []
+  let cand_sets : Array[Map[String, Bool]] = []
+  let cand_counts : Array[Int32] = []
+  for norm in para_order {
+    if count_han(norm) >= 20 {
+      cand_norms.push(norm)
+      let at = para_map.get(norm).unwrap_or([0])
+      cand_lines.push(at[0])
+      let set = bigram_set(norm)
+      let mut cnt = 0
+      for _bg, _v in set {
+        cnt = cnt + 1
+      }
+      cand_sets.push(set)
+      cand_counts.push(cnt)
+    }
+  }
+  let bigram_df : Map[String, Int32] = Map([])
+  for set in cand_sets {
+    for bg, _v in set {
+      bigram_df[bg] = bigram_df.get(bg).unwrap_or(0) + 1
+    }
+  }
+  let posting : Map[String, Array[Int32]] = Map([])
+  for i in 0..<cand_sets.length() {
+    for bg, _v in cand_sets[i] {
+      if bigram_df.get(bg).unwrap_or(0) <= 20 {
+        match posting.get(bg) {
+          Some(arr) => arr.push(i)
+          None => posting[bg] = [i]
+        }
+      }
+    }
+  }
+  let shared_count : Map[String, Int32] = Map([])
+  let cand_pairs : Array[(Int32, Int32)] = []
+  for i in 0..<cand_sets.length() {
+    for bg, _v in cand_sets[i] {
+      if bigram_df.get(bg).unwrap_or(0) <= 20 {
+        match posting.get(bg) {
+          Some(arr) => {
+            for j in arr {
+              if j > i {
+                let key = "\{i}|\{j}"
+                let c = shared_count.get(key).unwrap_or(0) + 1
+                shared_count[key] = c
+                if c == 1 {
+                  cand_pairs.push((i, j))
+                }
+              }
+            }
+          }
+          None => ()
+        }
+      }
+    }
+  }
+  let near_dup_reports : Array[String] = []
+  for pair in cand_pairs {
+    let (i, j) = pair
+    let len_i = cand_norms[i].length()
+    let len_j = cand_norms[j].length()
+    let max_len = if len_i > len_j { len_i } else { len_j }
+    let diff_len = if len_i > len_j { len_i - len_j } else { len_j - len_i }
+    let shared = shared_count.get("\{i}|\{j}").unwrap_or(0)
+    // 长度差超过 20% 的不算整段复制（多半是摘句引用），跳过
+    if shared >= 3 && diff_len * 5 <= max_len &&
+      near_dup_reports.length() < 100 {
+      let percent = dice_percent(
+        cand_sets[i],
+        cand_counts[i],
+        cand_sets[j],
+        cand_counts[j],
+      )
+      if percent >= 80 {
+        let preview = if cand_norms[i].length() > 40 {
+          cand_norms[i][:40].to_owned() + "……"
+        } else {
+          cand_norms[i]
+        }
+        near_dup_reports.push(
+          "行\{cand_lines[i]} 与行\{cand_lines[j]} 相似度\{percent}%：\{preview}",
+        )
+      }
+    }
+  }
   let money_entries : Array[(String, Int32)] = []
   for m, c in money_count {
     money_entries.push((m, c))
@@ -598,6 +765,7 @@ pub fn collect(text : String, banned : Array[String]) -> ReportData {
     chapters,
     problems,
     dup_reports,
+    near_dup_reports,
     banned_hits,
     money_entries,
     money_lines,
@@ -639,6 +807,15 @@ pub fn render_text_with(r : ReportData, min_han : Int32) -> String {
     b.write_string("无重复段落。\n")
   }
   for d in r.dup_reports {
+    b.write_string(d + "\n")
+  }
+  b.write_string(
+    "\n-- 近似重复段落（汉字>=20，相似度>=80%，改字复制）--\n",
+  )
+  if r.near_dup_reports.length() == 0 {
+    b.write_string("无近似重复段落。\n")
+  }
+  for d in r.near_dup_reports {
     b.write_string(d + "\n")
   }
   b.write_string(
@@ -726,6 +903,13 @@ pub fn analyze_md_with(
     b.write_string("- 无重复段落。\n")
   }
   for d in r.dup_reports {
+    b.write_string("- \{d}\n")
+  }
+  b.write_string("\n## 近似重复段落（汉字>=20，相似度>=80%）\n\n")
+  if r.near_dup_reports.length() == 0 {
+    b.write_string("- 无近似重复段落。\n")
+  }
+  for d in r.near_dup_reports {
     b.write_string("- \{d}\n")
   }
   b.write_string(
@@ -834,6 +1018,9 @@ pub fn analyze_json_with(
   b.write_string("],\n")
   b.write_string("  \"problems\": \{json_str_array(r.problems)},\n")
   b.write_string("  \"dup_reports\": \{json_str_array(r.dup_reports)},\n")
+  b.write_string(
+    "  \"near_dup_reports\": \{json_str_array(r.near_dup_reports)},\n",
+  )
   b.write_string("  \"banned_hits\": \{json_str_array(r.banned_hits)},\n")
   b.write_string("  \"money\": [")
   for i in 0..<r.money_entries.length() {
@@ -921,7 +1108,7 @@ pub fn merge_banned(a : Array[String], b : Array[String]) -> Array[String] {
 }
 
 ///|
-pub const VERSION : String = "0.2.0"
+pub const VERSION : String = "0.3.0"
 
 ///|
 /// CLI 帮助文本（与 README 用法保持一致）。
@@ -939,15 +1126,18 @@ pub fn usage_text() -> String {
   "  --help                显示本帮助\n" +
   "  --version             显示版本\n" +
   "不给禁词时使用内置套话词表。\n" +
+  "报告含近似重复段落检测（汉字>=20，相似度>=80%，改字复制也报）。\n" +
   "退出码: 0=无问题 1=检出问题 2=参数/文件错误"
 }
 
 ///|
-/// 问题总数：章号/标题问题 + 重复段落 + 禁词命中 + 低于字数下限章节。
-/// CLI 据此决定退出码（0=干净，1=检出问题，2=参数/文件错误），供 CI 卡验收。
+/// 问题总数：章号/标题问题 + 重复段落 + 近似重复段落 + 禁词命中
+/// + 低于字数下限章节。CLI 据此决定退出码
+/// （0=干净，1=检出问题，2=参数/文件错误），供 CI 卡验收。
 pub fn problem_count(r : ReportData, min_han : Int32) -> Int32 {
   r.problems.length() +
   r.dup_reports.length() +
+  r.near_dup_reports.length() +
   r.banned_hits.length() +
   short_chapters(r, min_han).length()
 }
