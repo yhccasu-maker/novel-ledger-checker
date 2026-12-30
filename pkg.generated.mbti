@@ -2,7 +2,7 @@
 package "username/novel-ledger-checker"
 
 // Values
-pub const VERSION : String = "0.2.0"
+pub const VERSION : String = "0.3.0"
 
 pub fn analyze(String, Array[String]) -> String
 
@@ -35,6 +35,8 @@ pub fn json_escape(String) -> String
 pub fn merge_banned(Array[String], Array[String]) -> Array[String]
 
 pub fn money_reconcile(String) -> String
+
+pub fn para_similarity_percent(String, String) -> Int32
 
 pub fn parse_banned_list(String) -> Array[String]
 
@@ -75,6 +77,7 @@ pub struct ReportData {
   chapters : Array[Chapter]
   problems : Array[String]
   dup_reports : Array[String]
+  near_dup_reports : Array[String]
   banned_hits : Array[String]
   money_entries : Array[(String, Int32)]
   money_lines : Array[String]

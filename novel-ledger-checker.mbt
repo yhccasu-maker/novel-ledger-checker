@@ -709,7 +709,7 @@ pub fn collect(text : String, banned : Array[String]) -> ReportData {
     for bg, _v in cand_sets[i] {
       if bigram_df.get(bg).unwrap_or(0) <= 20 {
         match posting.get(bg) {
-          Some(arr) => {
+          Some(arr) =>
             for j in arr {
               if j > i {
                 let key = "\{i}|\{j}"
@@ -720,7 +720,6 @@ pub fn collect(text : String, banned : Array[String]) -> ReportData {
                 }
               }
             }
-          }
           None => ()
         }
       }
@@ -735,8 +734,7 @@ pub fn collect(text : String, banned : Array[String]) -> ReportData {
     let diff_len = if len_i > len_j { len_i - len_j } else { len_j - len_i }
     let shared = shared_count.get("\{i}|\{j}").unwrap_or(0)
     // 长度差超过 20% 的不算整段复制（多半是摘句引用），跳过
-    if shared >= 3 && diff_len * 5 <= max_len &&
-      near_dup_reports.length() < 100 {
+    if shared >= 3 && diff_len * 5 <= max_len && near_dup_reports.length() < 100 {
       let percent = dice_percent(
         cand_sets[i],
         cand_counts[i],

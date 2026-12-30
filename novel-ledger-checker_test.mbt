@@ -26,9 +26,7 @@ test "parse_heading" {
     }
     None => assert_true(false)
   }
-  assert_true(
-    @novel-ledger-checker.parse_heading("普通正文一行").is_none(),
-  )
+  assert_true(@novel-ledger-checker.parse_heading("普通正文一行") is None)
 }
 
 ///|
@@ -223,6 +221,7 @@ test "para_similarity_percent" {
   assert_eq(@novel-ledger-checker.para_similarity_percent("", "甲"), 0)
 }
 
+///|
 test "near_dup_detection" {
   // 改字复制：完全相同检测抓不到，近似重复应报出并带相似度
   let text = "第1章《甲》\n沈独把账本压在桌上，抬头看着门外站着的人，慢慢说道规矩立在这里，谁来都一样。\n第2章《乙》\n沈独把契纸压在桌上，抬头看着门外站着的人，缓缓说道规矩立在这里，谁来都一样。\n"
@@ -255,6 +254,7 @@ test "near_dup_detection" {
   assert_eq(@novel-ledger-checker.problem_count(r, 0), 1)
 }
 
+///|
 test "near_dup_short_and_unrelated_ignored" {
   // 汉字不足 20 的相似短句不报，避免误报对话口头禅
   let short = @novel-ledger-checker.analyze(
@@ -270,6 +270,7 @@ test "near_dup_short_and_unrelated_ignored" {
   assert_true(unrelated.contains("无近似重复段落"))
 }
 
+///|
 test "problem_count" {
   let dirty = @novel-ledger-checker.collect(
     "第1章《甲》\n嘴角勾起。\n第3章《乙》\n正文。\n",
